@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kiwi's Escape</title>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0fdf4;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh; /* Changed from height to min-height */
+            margin: 0;
+            padding: 1rem; /* Added padding to body for spacing */
+            color: #0c4a6e;
+            overflow-y: auto; /* Added overflow to allow scrolling if content is too tall */
+        }
+
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+            color: #047857;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .game-container {
+            background-color: #d1fae5;
+            padding: 1.5rem;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #gameCanvas {
+            border: 2px solid #065f46;
+            background-color: #34d399;
+            cursor: pointer;
+            border-radius: 0.5rem;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+            touch-action: none;
+            width: 100%;
+            max-width: 500px;
+        }
+        
+        .instructions {
+            background-color: #ecfdf5;
+            border: 1px solid #d1fae5;
+            padding: 1rem;
+            border-radius: 1rem;
+            margin-top: 1.5rem;
+            max-width: 500px;
+            font-size: 0.9rem;
+            text-align: left;
+        }
+
+        .controls {
+            margin-top: 1rem;
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .button {
+            background-color: #059669;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 9999px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: background-color 0.3s ease, transform 0.1s ease;
+        }
+
+        .button:hover {
+            background-color: #04785e;
+        }
+
+        .button:active {
+            transform: scale(0.98);
+        }
+
+        .message-box {
+            margin-top: 1rem;
+            padding: 1rem;
+            min-height: 2rem;
+            background-color: #fff;
+            border: 2px solid #065f46;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            font-weight: 600;
+            color: #065f46;
+        }
+        
+        @media (max-width: 600px) {
+            .game-container {
+                padding: 1rem;
+                margin: 1rem;
+            }
+            .instructions {
+                font-size: 0.8rem;
+            }
+            .button {
+                padding: 0.6rem 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>Kiwi's Escape</h1>
+        <canvas id="gameCanvas"></canvas>
+        <div class="message-box" id="messageBox">Click 'Start Game' to begin!</div>
+        <div class="controls">
+            <button class="button" id="startGameBtn">Start Game</button>
+            <button class="button" id="resetGameBtn">Reset</button>
+        </div>
+        <div class="instructions">
+            **How to Play:**
+            <p>You are the **Kiwi** 🐦. Your goal is to reach the **Nest** 🏡 in the top row. The **Stoat** 🐀 is trying to catch you. Each turn, you can move the Kiwi one space in any direction (up, down, left, right, or diagonally). After you move, the Stoat has a **50% chance** of moving one space closer to you. If the Stoat lands on your square, the game is over!</p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const messageBox = document.getElementById('messageBox');
+            const startGameBtn = document.getElementById('startGameBtn');
+            const resetGameBtn = document.getElementById('resetGameBtn');
+
+            // Game settings
+            const gridSize = 10;
+            const cellSize = 50;
+            let canvasSize = Math.min(window.innerWidth * 0.9, 500);
+            canvas.width = canvasSize;
+            canvas.height = canvasSize;
+            let cellWidth = canvasSize / gridSize;
+            let cellHeight = canvasSize / gridSize;
+
+            // Player and Predator positions
+            let kiwi = { x: Math.floor(gridSize / 2), y: gridSize - 1, emoji: '🐦' };
+            let stoat = { x: Math.floor(gridSize / 2), y: 0, emoji: '🐀' };
+            let nest = { x: -1, y: -1, emoji: '🏡' };
+            let gameState = 'start'; // 'start', 'playing', 'win', 'lose'
+
+            // Function to handle window resizing
+            const handleResize = () => {
+                canvasSize = Math.min(window.innerWidth * 0.9, 500);
+                canvas.width = canvasSize;
+                canvas.height = canvasSize;
+                cellWidth = canvasSize / gridSize;
+                cellHeight = canvasSize / gridSize;
+                draw();
+            };
+            window.addEventListener('resize', handleResize);
+
+            // Set up the game
+            function resetGame() {
+                kiwi.x = Math.floor(gridSize / 2);
+                kiwi.y = gridSize - 1;
+                stoat.x = Math.floor(gridSize / 2);
+                stoat.y = 0;
+                
+                // Ensure the nest does not start on the same square as the stoat
+                do {
+                    nest.x = Math.floor(Math.random() * gridSize);
+                } while (nest.x === stoat.x);
+                
+                nest.y = 0;
+                gameState = 'playing';
+                messageBox.textContent = "Your turn. Move the Kiwi!";
+                draw();
+            }
+
+            // Draw the game board and pieces
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // Draw the grid
+                for (let x = 0; x < gridSize; x++) {
+                    for (let y = 0; y < gridSize; y++) {
+                        ctx.strokeStyle = '#22c55e';
+                        ctx.strokeRect(x * cellWidth, y * cellHeight, cellWidth, cellHeight);
+                    }
+                }
+
+                // Draw the Nest
+                drawPiece(nest.x, nest.y, nest.emoji);
+
+                // Draw the Kiwi
+                drawPiece(kiwi.x, kiwi.y, kiwi.emoji);
+
+                // Draw the Stoat
+                drawPiece(stoat.x, stoat.y, stoat.emoji);
+            }
+
+            // Helper function to draw a single piece
+            function drawPiece(x, y, emoji) {
+                ctx.font = `${cellWidth * 0.8}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(emoji, x * cellWidth + cellWidth / 2, y * cellHeight + cellHeight / 2);
+            }
+
+            // Handle player move
+            function handlePlayerMove(event) {
+                if (gameState !== 'playing') return;
+
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                const x = (event.clientX - rect.left) * scaleX;
+                const y = (event.clientY - rect.top) * scaleY;
+
+                const clickedX = Math.floor(x / cellWidth);
+                const clickedY = Math.floor(y / cellHeight);
+
+                // Check if the clicked cell is a valid move (one space away)
+                const dx = Math.abs(clickedX - kiwi.x);
+                const dy = Math.abs(clickedY - kiwi.y);
+
+                if (dx <= 1 && dy <= 1 && (dx !== 0 || dy !== 0)) {
+                    kiwi.x = clickedX;
+                    kiwi.y = clickedY;
+                    draw();
+                    checkWinCondition();
+                    if (gameState === 'playing') {
+                        messageBox.textContent = "Stoat's turn...";
+                        setTimeout(handleStoatMove, 500); // Add a small delay for dramatic effect
+                    }
+                }
+            }
+
+            // Handle stoat's move (simple AI)
+            function handleStoatMove() {
+                if (gameState !== 'playing') return;
+
+                // Move one step closer to the kiwi only 50% of the time
+                if (Math.random() < 0.5) {
+                    if (stoat.x < kiwi.x) stoat.x++;
+                    else if (stoat.x > kiwi.x) stoat.x--;
+
+                    if (stoat.y < kiwi.y) stoat.y++;
+                    else if (stoat.y > kiwi.y) stoat.y--;
+                } else {
+                    messageBox.textContent = "The Stoat is distracted! Your turn.";
+                }
+
+                draw();
+                checkLoseCondition();
+                if (gameState === 'playing' && Math.random() >= 0.5) {
+                    messageBox.textContent = "Your turn. Move the Kiwi!";
+                }
+            }
+
+            // Check for winning condition
+            function checkWinCondition() {
+                if (kiwi.x === nest.x && kiwi.y === nest.y) {
+                    gameState = 'win';
+                    messageBox.textContent = "You win! The Kiwi is safe in the nest! 🏡";
+                }
+            }
+
+            // Check for losing condition
+            function checkLoseCondition() {
+                if (kiwi.x === stoat.x && kiwi.y === stoat.y) {
+                    gameState = 'lose';
+                    messageBox.textContent = "Game Over! The Stoat caught the Kiwi! 😩";
+                }
+            }
+
+            // Event listeners for buttons
+            startGameBtn.addEventListener('click', () => {
+                resetGame();
+            });
+
+            resetGameBtn.addEventListener('click', () => {
+                gameState = 'start';
+                messageBox.textContent = "Click 'Start Game' to begin!";
+                draw();
+            });
+
+            // Event listener for canvas clicks
+            canvas.addEventListener('click', handlePlayerMove);
+
+            // Initial draw
+            draw();
+        });
+    </script>
+</body>
+</html>
